@@ -16,6 +16,8 @@ Usage:
 """
 
 import argparse
+import contextlib
+import logging
 import os
 import pathlib
 from rich_argparse import RichHelpFormatter, RawTextRichHelpFormatter
@@ -47,7 +49,7 @@ out_format_map["set-based"] = [
 ]  # sequence/residue: per-sequence/position scores
 
 
-def handle_heuristic_mode(in_dir, in_format, method, out_format):
+def handle_heuristic_mode(in_dir, in_format, method, out_format, verbose=False):
     """
     Process an ensemble of MSAs using heuristic scoring methods.
 
@@ -60,6 +62,7 @@ def handle_heuristic_mode(in_dir, in_format, method, out_format):
         out_format (str): Output format:
             Pairwise: 'scalar', 'flat', 'matrix'
             Set-based: 'scalar', 'sequence', 'residue'
+        verbose (bool): Show a progress bar for set-based methods.
 
     Returns:
         tuple: The loaded Ensemble, which labels the output, and the score(s) in the specified format.
@@ -90,10 +93,10 @@ def handle_heuristic_mode(in_dir, in_format, method, out_format):
         raise ValueError(
             f"Need at least 2 alignments in {in_dir}, found {len(ensemble.alignments)}"
         )
-    return ensemble, _get_heuristic(method, out_format).compute(ensemble)
+    return ensemble, _get_heuristic(method, out_format, verbose).compute(ensemble)
 
 
-def _get_heuristic(method, out_format):
+def _get_heuristic(method, out_format, verbose=False):
     """Instantiate the scoring class for a validated method name."""
 
     from aldiscore.scoring import pairwise, set_based
@@ -106,7 +109,31 @@ def _get_heuristic(method, out_format):
         ME.CONF_SET: set_based.ConfusionSet,
         ME.CONF_DISPLACE: set_based.ConfusionDisplace,
     }
+    if method in mode_map["set-based"]:
+        # Only the set-based scores have a progress bar (tqdm, on stderr).
+        return classes[method](out_format, verbose=verbose)
     return classes[method](out_format)
+
+
+@contextlib.contextmanager
+def _log_to_stderr(verbose):
+    """
+    Send aldiscore's log records to stderr while the CLI runs, so stdout holds only the result.
+
+    Shows warnings by default and info messages with --verbose. The handler is
+    removed again on exit, so in-process calls (tests) do not stack handlers.
+    """
+    logger = logging.getLogger("aldiscore")
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    previous_level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO if verbose else logging.WARNING)
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(previous_level)
 
 
 def handle_predict_mode(
@@ -177,11 +204,21 @@ def main(argv=None):
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    # Options shared by all subcommands, so they can follow the subcommand.
+    common_parser = argparse.ArgumentParser(add_help=False)
+    common_parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Also log info messages and show progress bars. Warnings are always shown. All of it goes to stderr.",
+    )
+
     # Heuristic (covers pairwise + set-based)
     heuristic_parser = subparsers.add_parser(
         "heuristic",
         help="Compute alignment dispersion for an ensemble of alternative MSAs.",
         formatter_class=get_formatter_cls(RawTextRichHelpFormatter),
+        parents=[common_parser],
     )
     heuristic_parser.add_argument(
         "in-dir",
@@ -227,6 +264,7 @@ def main(argv=None):
         "predict",
         help="Predict alignment dispersion for an input file of multiple sequences.",
         formatter_class=get_formatter_cls(RichHelpFormatter),
+        parents=[common_parser],
     )
     predict_parser.add_argument(
         "in-path",
@@ -265,7 +303,12 @@ def main(argv=None):
         help="Seed used for sampling in randomized features. Defaults to 0.",
     )
     args = parser.parse_args(argv)
+    with _log_to_stderr(args.verbose):
+        _run(args)
 
+
+def _run(args):
+    """Run the parsed command and write its result. Exits with 0 or 1."""
     # Output is written inside the try block, so a failure while formatting
     # also exits with 1 and a traceback instead of an uncaught exception.
     try:
@@ -276,6 +319,7 @@ def main(argv=None):
                 in_format=args.in_format,
                 method=args.method,
                 out_format=args.out_format,
+                verbose=args.verbose,
             )
             if args.out_format != "scalar":
                 from aldiscore.output import heuristic_table
