@@ -33,7 +33,7 @@ class DifficultyPredictor:
 
     def __init__(
         self,
-        model: Union["lgb.Booster", Literal["aa", "dna", "vX.Y"], Path, None] = None,
+        model: Union["lgb.Booster", Literal["aa", "dna"], str, Path, None] = None,
         max_samples: int = 100,
         seed: int = 0,
     ):
@@ -44,7 +44,7 @@ class DifficultyPredictor:
             model: The model to use for prediction. Can be:
                   - None to pick the pretrained "aa" or "dna" model based on `in_type` in `predict`
                   - "aa" or "dna" for the pretrained model of that data type
-                  - A version string like "v1.0"
+                  - A model file name without ".txt", like "v1.0_aa" or "v1.0_dna" (meant for development)
                   - Path to a model file
                   - A pre-loaded LightGBM model
             max_samples: Maximum number of sequence triplets to sample.

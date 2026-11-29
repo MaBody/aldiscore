@@ -71,16 +71,45 @@ aldiscore predict path/to/sequences.phy --in-type AA --in-format=phylip
 
 ### Heuristic Scoring
 
-Note that our Prediction models are trained with d_pos pairwise score. 
+The prediction models are trained on the d_pos pairwise score.
 
 ```shell
-# Compute pairwise scores (d_ssp, d_seq, d_pos, d_phash)
+# Compute pairwise scores (d_ssp, d_seq, d_pos)
 aldiscore heuristic path/to/ensemble/ --method d_pos
-# Compute a pairwise distance matrix between the sequences
-aldiscore heuristic path/to/ensemble/ --method d_pos --out-type matrix
+# Compute the distance matrix between the alignments of the ensemble
+aldiscore heuristic path/to/ensemble/ --method d_pos --out-format matrix
 
 # Compute set-based scores (conf_set, conf_entropy, conf_displace)
-aldiscore heuristic path/to/ensemble/ --method conf_entropy --out-type scalar
+aldiscore heuristic path/to/ensemble/ --method conf_entropy --out-format scalar
+```
+
+#### Output formats
+
+With `--out-format scalar`, the default, aldiscore prints a single number. The other formats print a table with a header row. If stdout is redirected or piped, the table is CSV with full precision. If stdout is a terminal, aldiscore prints the same rows as a table rounded to 4 digits.
+
+| `--out-format` | Methods | One row per | Columns |
+| -------------- | --------- | ------------------ | ------------------------------------------------- |
+| `flat` | pairwise | pair of alignments | `alignment_x`, `alignment_y`, `distance` |
+| `matrix` | pairwise | alignment | `alignment`, then one column per alignment |
+| `sequence` | set-based | sequence | `sequence`, `score` |
+| `residue` | set-based | residue | `sequence`, `position` (starting at 1), `score` |
+
+Each alignment is labelled with its file name, and the alignments appear in file name order. aldiscore sorts the sequences of every alignment by ID and labels each row with the sequence ID. If the IDs in a file are not unique, it sorts the sequences by content and labels them with their position (0, 1, ...) instead. Hidden files such as `.DS_Store` in the ensemble directory are skipped.
+
+For example, this command writes the d_pos distance matrix of the demo ensemble to a CSV file:
+
+```shell
+aldiscore heuristic demo/data --method d_pos --out-format matrix > d_pos.csv
+```
+
+The file then contains:
+
+```
+alignment,protein.0.fasta,protein.1.fasta,protein.2.fasta,protein.3.fasta
+protein.0.fasta,0.0,0.38825345202987627,0.29862470027285504,0.46824959347352757
+protein.1.fasta,0.38825345202987627,0.0,0.43412893090428023,0.4817407601356007
+protein.2.fasta,0.29862470027285504,0.43412893090428023,0.0,0.46720227103602235
+protein.3.fasta,0.46824959347352757,0.4817407601356007,0.46720227103602235,0.0
 ```
 
 For detailed help:
@@ -104,7 +133,7 @@ score = predictor.predict("path/to/sequences.fasta", in_type="AA")
 
 ### Heuristic Scoring
 ```python
-from aldiscore.datastructures import Ensemble
+from aldiscore.datastructures.ensemble import Ensemble
 from aldiscore.scoring import pairwise, set_based
 
 # Load ensemble of alternative alignments
@@ -112,6 +141,9 @@ ensemble = Ensemble.load("path/to/ensemble/")
 
 # Compute pairwise score (d_pos) --> Default
 d_pos = pairwise.DPosDistance().compute(ensemble)
+
+# Distance matrix as numpy array, rows and columns in the order of ensemble.names
+d_pos_matrix = pairwise.DPosDistance(out_format="matrix").compute(ensemble)
 
 # Compute confusion score (conf_entropy)
 conf_ent = set_based.ConfusionEntropy().compute(ensemble)
@@ -140,7 +172,7 @@ Prediction input is validated against the IUPAC DNA/protein alphabets. Ambiguity
 
 ### Heuristic Methods
 
-We provide implementations for seven scoring methods that compute the dispersion within an ensemble of alignments.
+We provide implementations for six scoring methods that compute the dispersion within an ensemble of alignments.
 These scores quantify the uncertainty in the alignment process by analyzing variability between alternative alignments.
 
 | Pairwise                          | Description                                                |
