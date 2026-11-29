@@ -133,7 +133,9 @@ class _ConfusionScore(ABC):
         np.ndarray
             Array of shape (N_k, K, I) containing replication sets for sequence k.
         """
-        rcols = np.empty((self._N_k_list[k], self._K, self._I), dtype=np.int32)
+        # Same dtype as the codes: encode_positions widens to int64 for large inputs.
+        code_dtype = np.result_type(*self._A_code_list)
+        rcols = np.empty((self._N_k_list[k], self._K, self._I), dtype=code_dtype)
         for i in range(self._I):
             rcols[:, :, i] = self._A_code_list[i][:, self._Q_list[i][k]].T
         return rcols
