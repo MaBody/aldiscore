@@ -1,30 +1,31 @@
+"""
+End-to-end checks of the real entry point in a fresh interpreter.
+
+Everything else about the CLI is tested in-process in test_cli.py, which is
+faster and counts towards coverage. These tests make sure the module still
+runs as a program and that the score is the only thing on stdout.
+"""
+
 import subprocess
 import sys
 
 
-def _run_predict(*args):
+def _run(*args):
     return subprocess.run(
-        [sys.executable, "-m", "aldiscore.main", "predict", *args],
+        [sys.executable, "-m", "aldiscore.main", *map(str, args)],
         capture_output=True,
+        check=False,
         text=True,
     )
 
 
-def test_predict_cli(demo_fasta):
-    result = _run_predict(str(demo_fasta), "--in-type", "AA")
+def test_predict_writes_only_the_score_to_stdout(demo_fasta):
+    result = _run("predict", demo_fasta, "--in-type", "AA")
     assert result.returncode == 0, result.stderr
-    score = float(result.stdout)
-    assert 0.0 <= score <= 1.0
+    assert 0.0 <= float(result.stdout) <= 1.0
 
 
-def test_predict_cli_accepts_lowercase_in_type(demo_fasta):
-    upper = _run_predict(str(demo_fasta), "--in-type", "AA")
-    lower = _run_predict(str(demo_fasta), "--in-type", "aa")
-    assert lower.returncode == 0, lower.stderr
-    assert lower.stdout == upper.stdout
-
-
-def test_predict_cli_requires_in_type(demo_fasta):
-    result = _run_predict(str(demo_fasta))
-    assert result.returncode == 2
-    assert "--in-type" in result.stderr
+def test_heuristic_writes_only_the_score_to_stdout(demo_dir):
+    result = _run("heuristic", demo_dir)
+    assert result.returncode == 0, result.stderr
+    assert 0.0 <= float(result.stdout) <= 1.0
