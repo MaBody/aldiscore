@@ -45,3 +45,21 @@ def test_closed_pipe_exits_without_traceback(demo_dir):
     stderr = proc.stderr.read()
     proc.wait()
     assert "Traceback" not in stderr
+
+
+def test_library_warnings_reach_stderr_without_logging_setup(tmp_path):
+    # Without any logging configuration, Python's last-resort handler
+    # writes warnings to stderr. Nothing may end up on stdout.
+    script = (
+        "from aldiscore.prediction.extractor import FeatureExtractor\n"
+        "from Bio.SeqRecord import SeqRecord\n"
+        "from Bio.Seq import Seq\n"
+        "records = [SeqRecord(Seq('ACGTACGT'), id=f's{i}') for i in range(2)]\n"
+        "FeatureExtractor(records, data_type='DNA', validate='warn')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, check=False, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert "Need at least 3 sequences, found 2" in result.stderr

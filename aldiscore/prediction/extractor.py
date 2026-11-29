@@ -1,3 +1,4 @@
+import logging
 import pandas as pd
 import numpy as np
 from collections import Counter
@@ -14,13 +15,14 @@ from aldiscore.constants.constants import (
     AA_CHARS_EXT,
 )
 import aldiscore.prediction.utils as utils
-import traceback
 from collections import defaultdict
 from time import perf_counter
 import parasail
 from functools import partial
 
 _FEATURE_FLAG = "_is_feature"
+
+logger = logging.getLogger(__name__)
 
 # parasail scores characters missing from a matrix with the matrix's last row.
 # That row is the stop codon "*" in BLOSUM, PAM and NUC.4.4, but in dnafull
@@ -81,9 +83,10 @@ class BaseFeatureExtractor(ABC):
                     feature_dict = feature_func()
                 assert isinstance(feature_dict, dict)
                 features_dict.update(feature_dict)
-            except Exception:
-                traceback.print_exc()
-                raise ValueError(f"Problem with feature {feature_func}")
+            except Exception as e:
+                # Chaining keeps the original traceback, printing it here as well
+                # wrote it to stderr twice.
+                raise ValueError(f"Problem with feature {feature_func}") from e
 
         features = pd.DataFrame(features_dict, index=[0])  # Contains a single row
         return features
@@ -210,14 +213,14 @@ class FeatureExtractor(BaseFeatureExtractor):
     # ----------------------------------------------
 
     def _report(self, msg: str):
-        """Apply the validation policy: raise on "error", print on "warn"."""
+        """Apply the validation policy: raise on "error", log a warning on "warn"."""
         if self._validate == "error":
             raise ValueError(msg)
         self._warn(msg)
 
     def _warn(self, msg: str):
-        """Print a warning, independent of the validation policy."""
-        print("WARNING: " + msg)
+        """Log a warning, independent of the validation policy."""
+        logger.warning(msg)
 
     def _check_structure(self):
         """
@@ -627,7 +630,7 @@ class FeatureExtractor(BaseFeatureExtractor):
         seqs = self._get_cached(self._SEQ_ORD)
         for k in Ks:
             if all(len(seq) < k for seq in seqs):
-                print(f"Skipping k={k} for all sequences with length < {k}")
+                logger.info(f"Skipping k={k} for all sequences with length < {k}")
                 continue
             count_table = defaultdict(
                 partial(np.zeros, shape=len(self._sequences), dtype=np.int32)
