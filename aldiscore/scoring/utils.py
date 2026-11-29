@@ -203,11 +203,12 @@ def format_dist_mat(dists: list, ensemble: Ensemble):
 
     Returns
     -------
-    - dist_mat: pd.DataFrame
-        Symmetric distance matrix.
+    - dist_mat: np.ndarray
+        Symmetric (n, n) distance matrix in float64, rows and columns in the order of `ensemble.alignments`.
     """
     n_alignments = len(ensemble.alignments)
-    dist_mat = np.zeros((n_alignments, n_alignments), dtype=np.float32)
+    # float64 keeps the matrix consistent with the "scalar" and "flat" outputs.
+    dist_mat = np.zeros((n_alignments, n_alignments), dtype=np.float64)
     # Puzzling together the distance matrix
     mat_idxs = range(n_alignments)
     for list_idx, (idx_x, idx_y) in enumerate(itertools.combinations(mat_idxs, r=2)):
@@ -217,7 +218,6 @@ def format_dist_mat(dists: list, ensemble: Ensemble):
         dist_mat[idx_x, idx_y] = dist
     # Copy symmetric values, diagonal is always zero
     dist_mat = dist_mat + dist_mat.T
-    # Convert to df, name rows/cols with associated aligner
     return dist_mat
 
 

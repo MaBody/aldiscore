@@ -73,8 +73,11 @@ class _Metric(ABC):
 
         Returns
         -------
-        np.ndarray
-            Array of pairwise distances.
+        float or np.ndarray
+            "scalar": mean distance.
+            "flat": one distance per pair, in `itertools.combinations` order,
+            or one per alignment if `reference` is given.
+            "matrix": symmetric (n, n) array with a zero diagonal.
         """
 
         if reference is None:
@@ -92,7 +95,8 @@ class _Metric(ABC):
             if self._format == "scalar":
                 return np.mean(scores)
             elif self._format == "flat":
-                return np.array(scores)
+                # Each bi-ensemble yields a flat array with its single pair.
+                return np.concatenate(scores)
             else:
                 raise ValueError(f"Unknown strategy '{self._format}'")
 
