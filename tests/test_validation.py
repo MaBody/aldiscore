@@ -91,6 +91,16 @@ def test_unknown_in_type_is_rejected(dna_seqs):
         DifficultyPredictor(model="dna", seed=0).predict(dna_seqs, in_type="RNA")
 
 
+def test_missing_in_type_is_rejected(demo_fasta):
+    with pytest.raises(TypeError, match=r"in_type"):
+        DifficultyPredictor(model="aa", seed=0).predict(demo_fasta)
+
+
+def test_auto_in_type_is_rejected(demo_fasta):
+    with pytest.raises(ValueError, match=r"Unknown data_type 'AUTO'"):
+        DifficultyPredictor(model="aa", seed=0).predict(demo_fasta, in_type="auto")
+
+
 def test_unknown_in_type_is_rejected_even_in_warn_mode(dna_seqs):
     with pytest.raises(ValueError, match=r"Unknown data_type"):
         FeatureExtractor(_records(dna_seqs), data_type="RNA", validate="warn")

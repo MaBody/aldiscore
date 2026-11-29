@@ -41,7 +41,7 @@ Repository = "https://github.com/MaBody/aldiscore.git"
 aldiscore = "aldiscore.main:main"
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "pytest-cov"]
 
 [build-system]
 requires = ["setuptools >= 77"]
@@ -89,6 +89,7 @@ aldiscore = { path = ".", editable = true }
 
 [tool.pixi.feature.test.dependencies]
 pytest = "*"
+pytest-cov = "*"
 
 [tool.pixi.feature.test.tasks]
 test = "pytest"

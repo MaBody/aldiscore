@@ -48,6 +48,12 @@ pixi install -e demo     # adds ipykernel for the demo notebook
 uv run pytest    # or: pixi run test
 ```
 
+To see which lines the tests do not cover, add the coverage options:
+
+```shell
+uv run pytest --cov=aldiscore --cov-report=term-missing    # or: pixi run test --cov=aldiscore --cov-report=term-missing
+```
+
 ## Command Line Interface
 
 The `aldiscore` command line tool supports both heuristic scoring and prediction:
