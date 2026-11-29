@@ -16,12 +16,14 @@ Usage:
 """
 
 import argparse
+import os
 import pathlib
 from rich_argparse import RichHelpFormatter, RawTextRichHelpFormatter
 from rich.console import Console
 import shutil
 from aldiscore.enums.enums import MethodEnum as ME
 import sys
+import traceback
 
 console = Console()
 
@@ -60,10 +62,11 @@ def handle_heuristic_mode(in_dir, in_format, method, out_format):
             Set-based: 'scalar', 'sequence', 'residue'
 
     Returns:
-        Various: Score(s) in the specified format.
+        tuple: The loaded Ensemble, which labels the output, and the score(s) in the specified format.
 
     Raises:
-        ValueError: If method or out_format is invalid for the selected mode
+        ValueError: If method or out_format is invalid for the selected mode,
+            or if the directory holds fewer than 2 alignments.
     """
     for mode in heuristic_modes:
         method_valid = method in mode_map[mode]
@@ -82,28 +85,28 @@ def handle_heuristic_mode(in_dir, in_format, method, out_format):
 
     # Data type is only needed for d_phash, which is not exposed here
     ensemble = Ensemble.load(ensemble_dir=in_dir, in_format=in_format)
+    if len(ensemble.alignments) < 2:
+        # Every heuristic compares alignments. With a single file, all scores would be NaN.
+        raise ValueError(
+            f"Need at least 2 alignments in {in_dir}, found {len(ensemble.alignments)}"
+        )
+    return ensemble, _get_heuristic(method, out_format).compute(ensemble)
 
-    if mode == "pairwise":
 
-        from aldiscore.scoring import pairwise
+def _get_heuristic(method, out_format):
+    """Instantiate the scoring class for a validated method name."""
 
-        if method == ME.D_POS:
-            return pairwise.DPosDistance(out_format).compute(ensemble)
-        elif method == ME.D_SSP:
-            return pairwise.SSPDistance(out_format).compute(ensemble)
-        elif method == ME.D_SEQ:
-            return pairwise.DSeqDistance(out_format).compute(ensemble)
+    from aldiscore.scoring import pairwise, set_based
 
-    if mode == "set-based":
-
-        from aldiscore.scoring import set_based
-
-        if method == ME.CONF_ENTROPY:
-            return set_based.ConfusionEntropy(out_format).compute(ensemble)
-        elif method == ME.CONF_SET:
-            return set_based.ConfusionSet(out_format).compute(ensemble)
-        elif method == ME.CONF_DISPLACE:
-            return set_based.ConfusionDisplace(out_format).compute(ensemble)
+    classes = {
+        ME.D_POS: pairwise.DPosDistance,
+        ME.D_SSP: pairwise.SSPDistance,
+        ME.D_SEQ: pairwise.DSeqDistance,
+        ME.CONF_ENTROPY: set_based.ConfusionEntropy,
+        ME.CONF_SET: set_based.ConfusionSet,
+        ME.CONF_DISPLACE: set_based.ConfusionDisplace,
+    }
+    return classes[method](out_format)
 
 
 def handle_predict_mode(
@@ -212,6 +215,7 @@ def main(argv=None):
                 "Output format. Defaults to 'scalar'.",
                 f"Pairwise:  {out_format_map['pairwise']}",
                 f"Set-based: {out_format_map['set-based']}",
+                "Non-scalar formats print CSV, or a table if stdout is a terminal.",
             )
         ),
     )
@@ -252,7 +256,7 @@ def main(argv=None):
         "--model",
         type=str,
         default=None,
-        help="Indicates the pretrained model version. Following the format 'vX.Y'. Defaults to the latest model for the given --in-type.",
+        help="Pretrained model to use, as file name without '.txt', e.g. 'v1.0_aa' or 'v1.0_dna'. Meant for development. Defaults to the latest model for the given --in-type.",
     )
     predict_parser.add_argument(
         "--seed",
@@ -262,15 +266,21 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    out = None
+    # Output is written inside the try block, so a failure while formatting
+    # also exits with 1 and a traceback instead of an uncaught exception.
     try:
+        table = None
         if args.command == "heuristic":
-            out = handle_heuristic_mode(
+            ensemble, out = handle_heuristic_mode(
                 in_dir=getattr(args, "in-dir"),
                 in_format=args.in_format,
                 method=args.method,
                 out_format=args.out_format,
             )
+            if args.out_format != "scalar":
+                from aldiscore.output import heuristic_table
+
+                table = heuristic_table(out, args.out_format, ensemble)
         elif args.command == "predict":
             out = handle_predict_mode(
                 in_path=getattr(args, "in-path"),
@@ -280,18 +290,33 @@ def main(argv=None):
                 model=args.model,
                 seed=args.seed,
             )
-    except:
-        import traceback
+            # The regression model can predict slightly below 0, but the
+            # d_pos scores it was trained on are never negative.
+            if out < 0:
+                out = 0
 
+        if table is not None:
+            from aldiscore.output import write_table
+
+            write_table(table, sys.stdout)
+            sys.stdout.flush()
+        else:
+            sys.stdout.write(str(out))
+            sys.stdout.flush()
+            # The newline goes to stderr: a terminal still ends the line, and
+            # stdout holds only the number for scripts that capture it.
+            sys.stderr.write("\n")
+    except BrokenPipeError:
+        # The reader closed stdout early, e.g. `aldiscore ... | head`. Point
+        # stdout at devnull so the interpreter does not fail again while
+        # flushing it on exit (recipe from the Python docs on SIGPIPE).
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        sys.exit(1)
+    except Exception:
         sys.stderr.write(traceback.format_exc())
         sys.exit(1)
-    else:
-        if out < 0:
-            out = 0  # for predicted scores, clip negative values to 0
-        sys.stdout.write(str(out))
-        sys.stdout.flush()
-        sys.stderr.write("\n")
-        sys.exit(0)
+    sys.exit(0)
 
 
 if __name__ == "__main__":
