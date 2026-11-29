@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from aldiscore.constants.constants import GAP_CHAR, GAP_CODE
+from aldiscore.constants.constants import GAP_CODE
 from aldiscore.enums.enums import PositionalEncodingEnum
 from aldiscore.scoring import encoding, pairwise, set_based
 
@@ -12,30 +12,57 @@ OFFSET_ENCODINGS = [
     PositionalEncodingEnum.POSITION,
 ]
 
-
-def _msa(n_seqs: int, length: int) -> np.ndarray:
-    rng = np.random.default_rng(0)
-    msa = rng.choice(list("ACGT"), size=(n_seqs, length))
-    msa[rng.random(msa.shape) < 0.2] = GAP_CHAR
-    return msa
-
-
-@pytest.mark.parametrize("enc", OFFSET_ENCODINGS, ids=str)
-def test_codes_widen_instead_of_overflowing(enc):
-    # 400 sequences with up to 60 residues need codes up to ~400 * 100,
-    # more than int16 holds. Real inputs hit the same limit with int32,
-    # e.g. 22,000 sequences of 10,000 residues.
-    msa = _msa(400, 60)
-    codes = encoding.encode_positions(msa, enc, int_dtype=np.int16)
-    reference = encoding.encode_positions(msa, enc, int_dtype=np.int64)
-    assert codes.dtype == np.int64
-    np.testing.assert_array_equal(codes, reference)
+# The example from the encode_positions docstring.
+EXAMPLE_MSA = np.array([list("aba--c"), list("-b-bcb")])
+EXAMPLE_CODES = {
+    PositionalEncodingEnum.UNIFORM: [
+        [11, 12, 13, -1, -1, 14],
+        [-1, 21, -1, 22, 23, 24],
+    ],
+    PositionalEncodingEnum.SEQUENCE: [
+        [11, 12, 13, -11, -11, 14],
+        [-21, 21, -21, 22, 23, 24],
+    ],
+    PositionalEncodingEnum.POSITION: [
+        [11, 12, 13, -13, -13, 14],
+        [-20, 21, -21, 22, 23, 24],
+    ],
+}
 
 
 @pytest.mark.parametrize("enc", OFFSET_ENCODINGS, ids=str)
-def test_codes_keep_the_requested_dtype_when_they_fit(enc):
-    codes = encoding.encode_positions(_msa(20, 60), enc)
+def test_docstring_example(enc):
+    codes = encoding.encode_positions(EXAMPLE_MSA, enc)
     assert codes.dtype == np.int32
+    np.testing.assert_array_equal(codes, EXAMPLE_CODES[enc])
+
+
+@pytest.mark.parametrize(
+    "n_seqs, L_max, offset, dtype",
+    [
+        # Rows of the limits table in the PR: offset 10**5 for 9,998 to 99,997 residues.
+        (21_474, 10_000, 10**5, np.int32),
+        (21_475, 10_000, 10**5, np.int64),
+        # offset 10**4 for 998 to 9,997 residues.
+        (214_747, 9_997, 10**4, np.int32),
+        (214_748, 9_997, 10**4, np.int64),
+    ],
+)
+def test_code_layout_switches_to_int64_at_the_int32_limit(n_seqs, L_max, offset, dtype):
+    assert encoding._code_layout(n_seqs, L_max) == (offset, dtype)
+
+
+@pytest.mark.parametrize("enc", OFFSET_ENCODINGS, ids=str)
+def test_codes_use_the_dtype_of_the_layout(enc, monkeypatch):
+    # An int32 overflow needs inputs of several gigabytes. Forcing int64 on a
+    # small input checks that encode_positions follows the layout's dtype.
+    layout = encoding._code_layout
+    monkeypatch.setattr(
+        encoding, "_code_layout", lambda *args: (layout(*args)[0], np.int64)
+    )
+    codes = encoding.encode_positions(EXAMPLE_MSA, enc)
+    assert codes.dtype == np.int64
+    np.testing.assert_array_equal(codes, EXAMPLE_CODES[enc])
 
 
 SCORES = [
@@ -66,3 +93,10 @@ def test_scores_do_not_depend_on_the_range_of_the_codes(
 
     monkeypatch.setattr(encoding, "encode_positions", shifted)
     assert score().compute(demo_ensemble) == pytest.approx(expected, rel=1e-12)
+
+
+def test_gapped_index_mapping_lists_the_residue_columns_of_each_sequence():
+    msa = np.array([list("ACGT"), list("A-GT")])
+    mapping = encoding.gapped_index_mapping(msa)
+    assert [m.tolist() for m in mapping] == [[0, 1, 2, 3], [0, 2, 3]]
+    assert all(m.dtype == np.int32 for m in mapping)
