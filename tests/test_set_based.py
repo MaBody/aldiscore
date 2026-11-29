@@ -57,9 +57,9 @@ def test_two_alignments_reduce_to_d_pos(score, demo_ensemble):
 
 @pytest.mark.parametrize("score", SCORES, ids=lambda s: s.__name__)
 def test_output_formats_agree(score, demo_ensemble):
-    scalar = score(format="scalar").compute(demo_ensemble)
-    per_sequence = score(format="sequence").compute(demo_ensemble)
-    per_residue = score(format="residue").compute(demo_ensemble)
+    scalar = score(out_format="scalar").compute(demo_ensemble)
+    per_sequence = score(out_format="sequence").compute(demo_ensemble)
+    per_residue = score(out_format="residue").compute(demo_ensemble)
 
     records = demo_ensemble.dataset.records
     assert len(per_sequence) == len(per_residue) == len(records)
@@ -94,3 +94,12 @@ def test_sequence_order_in_files_does_not_matter(score, demo_dir, write_ensemble
 
     original = score().compute(Ensemble.load(demo_dir))
     assert score().compute(Ensemble.load(write_ensemble(shuffled))) == original
+
+
+@pytest.mark.parametrize("score", SCORES, ids=lambda s: s.__name__)
+def test_format_keyword_is_a_deprecated_alias(score, demo_ensemble):
+    with pytest.warns(DeprecationWarning, match="use 'out_format'"):
+        old = score(format="sequence")
+    assert old.compute(demo_ensemble) == score(out_format="sequence").compute(
+        demo_ensemble
+    )
