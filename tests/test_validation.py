@@ -1,3 +1,4 @@
+import logging
 import re
 
 import parasail
@@ -75,9 +76,13 @@ def test_too_few_sequences_reports_count(dna_seqs):
         FeatureExtractor(_records(dna_seqs[:2]), data_type="DNA")
 
 
-def test_too_few_sequences_only_warns_in_warn_mode(capsys, dna_seqs):
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_too_few_sequences_only_warns_in_warn_mode(caplog, dna_seqs):
     FeatureExtractor(_records(dna_seqs[:2]), data_type="DNA", validate="warn")
-    assert "WARNING: Need at least 3 sequences" in capsys.readouterr().out
+    assert any("Need at least 3 sequences" in msg for msg in _warnings(caplog))
 
 
 def test_lowercase_in_type_is_accepted(dna_seqs):
@@ -106,20 +111,21 @@ def test_unknown_in_type_is_rejected_even_in_warn_mode(dna_seqs):
         FeatureExtractor(_records(dna_seqs), data_type="RNA", validate="warn")
 
 
-def test_amino_acids_missing_from_matrix_warn_without_raising(capsys, protein_seqs):
+def test_amino_acids_missing_from_matrix_warn_without_raising(caplog, protein_seqs):
     score = DifficultyPredictor(model="aa", seed=0).predict(_insert(protein_seqs, "UOJ"), in_type="AA")
     assert isinstance(float(score), float)
-    out = capsys.readouterr().out
-    assert re.search(r"WARNING: Characters 'J'.*'O'.*'U'.*blosum62.*scored as '\*'", out)
+    (msg,) = _warnings(caplog)
+    assert re.search(r"Characters 'J'.*'O'.*'U'.*blosum62.*scored as '\*'", msg)
 
 
-def test_ambiguity_codes_in_matrix_do_not_warn(capsys, protein_seqs, dna_seqs):
+def test_ambiguity_codes_in_matrix_do_not_warn(caplog, protein_seqs, dna_seqs):
     DifficultyPredictor(model="aa", seed=0).predict(_insert(protein_seqs, "XBZ"), in_type="AA")
     DifficultyPredictor(model="dna", seed=0).predict(_insert(dna_seqs, "URYKMSWBDHVN"), in_type="DNA")
-    assert "WARNING" not in capsys.readouterr().out
+    assert _warnings(caplog) == []
 
 
-def test_matrix_coverage_uses_configured_matrix(capsys, dna_seqs):
+def test_matrix_coverage_uses_configured_matrix(caplog, dna_seqs):
     psa_config = {"DNA": {"matrix": parasail.nuc44}}
     FeatureExtractor(_records(_insert(dna_seqs, "U")), data_type="DNA", psa_config=psa_config)
-    assert re.search(r"WARNING: Characters 'U'.*nuc44", capsys.readouterr().out)
+    (msg,) = _warnings(caplog)
+    assert re.search(r"Characters 'U'.*nuc44", msg)

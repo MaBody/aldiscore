@@ -7,6 +7,7 @@ Runs `main()` in-process. test_cli_smoke.py covers the real entry point.
 import csv
 import io
 import itertools
+import logging
 import sys
 from typing import NamedTuple
 
@@ -297,3 +298,51 @@ def test_duplicate_ids_do_not_affect_other_formats(
         "heuristic", duplicate_id_dir, "--method", method, "--out-format", out_format
     )
     assert result.code == 0, result.err
+
+
+# # # # # logging # # # # #
+
+
+@pytest.fixture(scope="module")
+def fasta_with_warning(demo_fasta, tmp_path_factory):
+    """Demo sequences plus "U", which BLOSUM62 has no row for (logs a warning)."""
+    path = tmp_path_factory.mktemp("warn") / "with_u.fasta"
+    records = [(r.id, str(r.seq)) for r in SeqIO.parse(demo_fasta, "fasta")]
+    path.write_text("".join(f">{i}\n{s[:5]}U{s[5:]}\n" for i, s in records))
+    return path
+
+
+def test_warnings_go_to_stderr_and_stdout_holds_only_the_score(cli, fasta_with_warning):
+    result = cli("predict", fasta_with_warning, "--in-type", "AA")
+    assert result.code == 0, result.err
+    assert 0.0 <= float(result.out) <= 1.0
+    assert "WARNING: Characters 'U'" in result.err
+
+
+def test_verbose_shows_progress_on_stderr(cli, demo_dir):
+    quiet = cli("heuristic", demo_dir, "--method", "conf_entropy")
+    verbose = cli("heuristic", demo_dir, "--method", "conf_entropy", "-v")
+    assert verbose.code == 0, verbose.err
+    assert verbose.out == quiet.out
+    assert quiet.err == "\n"
+    assert "100%" in verbose.err  # tqdm progress bar
+
+
+def test_verbose_shows_info_messages(cli, demo_fasta, monkeypatch):
+    def predict_and_log(*args, **kwargs):
+        logging.getLogger("aldiscore.prediction").info("feature skipped")
+        return 0.5
+
+    monkeypatch.setattr(DifficultyPredictor, "predict", predict_and_log)
+    assert "feature skipped" not in cli("predict", demo_fasta, "--in-type", "AA").err
+    verbose = cli("predict", demo_fasta, "--in-type", "AA", "--verbose")
+    assert "INFO: feature skipped" in verbose.err
+    assert verbose.out == "0.5"
+
+
+def test_cli_removes_its_log_handler_on_exit(cli, demo_dir):
+    logger = logging.getLogger("aldiscore")
+    handlers, level = list(logger.handlers), logger.level
+    cli("heuristic", demo_dir, "-v")
+    assert logger.handlers == handlers
+    assert logger.level == level

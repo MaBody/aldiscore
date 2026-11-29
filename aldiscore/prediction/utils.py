@@ -1,3 +1,4 @@
+import logging
 import numpy as np
 from typing import List, Tuple, Optional
 import itertools
@@ -11,6 +12,9 @@ import os
 import pandas as pd
 from aldiscore import RSTATE
 from sklearn.model_selection import StratifiedKFold
+
+logger = logging.getLogger(__name__)
+
 
 class RepeatedStratifiedKFoldReg:
     def __init__(self, n_splits=10, n_repeats=10, n_bins=5, random_state=0):
@@ -323,7 +327,7 @@ def load_features(
 
     if drop_na:
         nan_mask = feat_df.isna().any(axis=1) | label_df.isna().any(axis=1)
-        print(f"Dropping {sum(nan_mask)} NaN rows...")
+        logger.info(f"Dropping {sum(nan_mask)} NaN rows...")
         feat_df = feat_df[~nan_mask]
         label_df = label_df[~nan_mask]
 

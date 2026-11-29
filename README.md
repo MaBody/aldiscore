@@ -112,6 +112,8 @@ protein.2.fasta,0.29862470027285504,0.43412893090428023,0.0,0.46720227103602235
 protein.3.fasta,0.46824959347352757,0.4817407601356007,0.46720227103602235,0.0
 ```
 
+aldiscore writes warnings and errors to stderr, so stdout only contains the result. With `-v`, it also logs info messages and shows a progress bar for the set-based methods.
+
 For detailed help:
 ```shell
 aldiscore -h
@@ -120,6 +122,9 @@ aldiscore heuristic -h
 ```
 
 ## Python Library
+
+aldiscore logs warnings with the `logging` module under the logger name `aldiscore`. If your program does not configure logging, Python prints them to stderr.
+
 ### Prediction
 ```python
 from aldiscore.prediction.predictor import DifficultyPredictor
@@ -166,7 +171,7 @@ For the heuristics, we use our own wrapper classes Alignment, Dataset, and Ensem
 - `Ensemble` contains `list[Alignment]` and `Dataset`
 
 Prediction input is validated against the IUPAC DNA/protein alphabets. Ambiguity codes are allowed. `*` is rejected, `-` and `.` are treated as gaps and removed.
-`U`, `O` and `J` are accepted but have no row in BLOSUM62, so the pairwise alignments score them like `*`. A warning is printed when they occur. All DNA ambiguity codes and `U` are covered by the DNA matrix.
+`U`, `O` and `J` are accepted but have no row in BLOSUM62, so the pairwise alignments score them like `*`. aldiscore logs a warning when they occur. All DNA ambiguity codes and `U` are covered by the DNA matrix.
 
 ## Background
 
