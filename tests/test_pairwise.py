@@ -59,10 +59,11 @@ def test_output_formats_agree(metric, demo_ensemble):
     assert scalar == pytest.approx(flat.mean())
 
     assert matrix.shape == (n, n)
+    assert matrix.dtype == np.float64
     np.testing.assert_array_equal(matrix, matrix.T)
     np.testing.assert_array_equal(np.diag(matrix), 0)
     # Upper triangle in row-major order is the order of the flat output.
-    np.testing.assert_allclose(matrix[np.triu_indices(n, k=1)], flat, rtol=1e-6)
+    np.testing.assert_array_equal(matrix[np.triu_indices(n, k=1)], flat)
 
 
 @pytest.mark.parametrize("metric", METRICS, ids=lambda m: m.name)
@@ -71,7 +72,16 @@ def test_reference_score_is_mean_distance_to_reference(metric, demo_ensemble):
     matrix = metric("matrix").compute(demo_ensemble)
     score = metric().compute(demo_ensemble, reference=reference)
     # Row 0 holds the distances of every alignment to alignment 0 (itself included).
-    assert score == pytest.approx(matrix[0].mean(), rel=1e-6)
+    assert score == pytest.approx(matrix[0].mean())
+
+
+@pytest.mark.parametrize("metric", METRICS, ids=lambda m: m.name)
+def test_reference_flat_has_one_distance_per_alignment(metric, demo_ensemble):
+    reference = demo_ensemble.alignments[0]
+    matrix = metric("matrix").compute(demo_ensemble)
+    flat = metric("flat").compute(demo_ensemble, reference=reference)
+    assert flat.shape == (len(demo_ensemble.alignments),)
+    np.testing.assert_allclose(flat, matrix[0])
 
 
 def test_reference_rejects_matrix_format(demo_ensemble):

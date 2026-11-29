@@ -30,7 +30,7 @@ class _ConfusionScore(ABC):
 
     Parameters
     ----------
-    format : {"scalar", "sequence", "residue"}, optional
+    out_format : {"scalar", "sequence", "residue"}, optional
         Aggregation strategy for the output (default: "scalar").
     verbose : bool, optional
         Whether to show progress bars (default: False).
@@ -38,11 +38,11 @@ class _ConfusionScore(ABC):
 
     def __init__(
         self,
-        format: Literal["scalar", "sequence", "residue"] = "scalar",
+        out_format: Literal["scalar", "sequence", "residue"] = "scalar",
         verbose: bool = False,
     ):
         super().__init__()
-        self._format = format
+        self._format = out_format
         self._verbose = verbose
 
     def compute(
@@ -273,7 +273,7 @@ class ConfusionDisplace(_ConfusionScore):
 
     Parameters
     ----------
-    format : {"scalar", "sequence", "residue"}, optional
+    out_format : {"scalar", "sequence", "residue"}, optional
         Aggregation strategy for the output (default: "scalar").
     thresholds : list[int], optional
         List of thresholds for displacement (default: [0, 1, 2, 4, 8, 16, 32]).
@@ -285,12 +285,12 @@ class ConfusionDisplace(_ConfusionScore):
 
     def __init__(
         self,
-        format: Literal["scalar", "sequence", "residue"] = "scalar",
+        out_format: Literal["scalar", "sequence", "residue"] = "scalar",
         thresholds: List[int] = [0, 1, 2, 4, 8, 16, 32],
         weights: List[float] = [1, 1, 1, 1, 1, 1, 1],
         verbose: bool = False,
     ):
-        super().__init__(format, verbose)
+        super().__init__(out_format, verbose)
         self._thresholds = np.array(thresholds, dtype=np.int32)
         self._norm_weights = np.array(weights) / np.sum(weights)
 

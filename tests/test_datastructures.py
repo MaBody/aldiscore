@@ -1,3 +1,6 @@
+import pytest
+
+from aldiscore.datastructures.alignment import Alignment
 from aldiscore.datastructures.ensemble import Ensemble
 
 
@@ -43,3 +46,32 @@ def test_data_type_is_passed_through(write_ensemble):
     ens_dir = write_ensemble({"a.fasta": [("s1", "ACGT"), ("s2", "ACGT")]})
     assert Ensemble.load(ens_dir).data_type is None
     assert Ensemble.load(ens_dir, in_type="DNA").data_type == "DNA"
+
+
+def test_alignments_are_named_after_their_files(write_ensemble):
+    ens_dir = write_ensemble({"b.fasta": [("s1", "AC")], "a.fasta": [("s1", "AC")]})
+    ensemble = Ensemble.load(ens_dir)
+    assert ensemble.names == ["a.fasta", "b.fasta"]
+    assert [a.name for a in ensemble.alignments] == ["a.fasta", "b.fasta"]
+
+
+def test_names_are_none_for_unnamed_alignments(demo_ensemble):
+    unnamed = Ensemble([Alignment(a.msa) for a in demo_ensemble.alignments[:2]])
+    assert unnamed.names == [None, None]
+
+
+def test_load_accepts_a_string_path(write_ensemble):
+    ens_dir = write_ensemble({"a.fasta": [("s1", "AC")], "b.fasta": [("s1", "AC")]})
+    assert Ensemble.load(str(ens_dir)).names == ["a.fasta", "b.fasta"]
+
+
+def test_load_skips_hidden_files_and_directories(write_ensemble):
+    ens_dir = write_ensemble({"a.fasta": [("s1", "AC")], "b.fasta": [("s1", "AC")]})
+    (ens_dir / ".DS_Store").write_bytes(b"\x00\x01")
+    (ens_dir / "notes").mkdir()
+    assert Ensemble.load(ens_dir).names == ["a.fasta", "b.fasta"]
+
+
+def test_load_rejects_an_empty_directory(tmp_path):
+    with pytest.raises(ValueError, match="No alignment files found"):
+        Ensemble.load(tmp_path)

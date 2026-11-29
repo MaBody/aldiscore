@@ -57,9 +57,9 @@ def test_two_alignments_reduce_to_d_pos(score, demo_ensemble):
 
 @pytest.mark.parametrize("score", SCORES, ids=lambda s: s.__name__)
 def test_output_formats_agree(score, demo_ensemble):
-    scalar = score(format="scalar").compute(demo_ensemble)
-    per_sequence = score(format="sequence").compute(demo_ensemble)
-    per_residue = score(format="residue").compute(demo_ensemble)
+    scalar = score(out_format="scalar").compute(demo_ensemble)
+    per_sequence = score(out_format="sequence").compute(demo_ensemble)
+    per_residue = score(out_format="residue").compute(demo_ensemble)
 
     records = demo_ensemble.dataset.records
     assert len(per_sequence) == len(per_residue) == len(records)

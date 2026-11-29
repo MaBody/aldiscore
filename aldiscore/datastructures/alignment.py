@@ -17,6 +17,7 @@ class Alignment:
         msa (MultipleSeqAlignment): The Biopython MSA object, optionally sorted.
         data_type (DataTypeEnum): The type of data (e.g., DNA, RNA, protein).
         key (str): Unique key for the alignment, used for caching.
+        name (str | None): Label of the alignment, e.g. its file name. None if not given.
         shape (tuple): Tuple of (number of sequences, alignment length).
         _sorted (bool): Whether the sequences are sorted.
         _sort_idxs (list): Indices used for sorting, if applicable.
@@ -27,7 +28,7 @@ class Alignment:
         msa: MultipleSeqAlignment,
         data_type: DataTypeEnum = None,
         sort_sequences: bool = True,
-        # name: str = None,
+        name: str = None,
     ):
         """
         Initialize an Alignment object.
@@ -37,7 +38,10 @@ class Alignment:
             data_type (DataTypeEnum, optional): Data type of the sequences. None if unknown; only needed for d_phash.
             sort_sequences (bool, optional): If True, sequences are sorted in a stable order.
                 Sequences must be in order to compute dispersion heuristics!
+            name (str, optional): Label of the alignment. Ensemble.load sets it to the file name,
+                so scores can be traced back to their input file.
         """
+        self.name = name
         # Applies a stable sorting to the sequences
         self._sorted = sort_sequences
         if sort_sequences:
