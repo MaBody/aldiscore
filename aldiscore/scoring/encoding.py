@@ -3,8 +3,9 @@ from aldiscore.enums.enums import PositionalEncodingEnum
 from aldiscore.constants.constants import GAP_CHAR, GAP_CODE
 
 
-def gapped_index_mapping(A: np.ndarray, dtype: np.dtype = np.int32):
-    msa_idx = np.arange(A.shape[1], dtype=dtype)
+def gapped_index_mapping(A: np.ndarray):
+    # Column indices of an alignment fit into int32 for up to 2**31 columns.
+    msa_idx = np.arange(A.shape[1], dtype=np.int32)
     Q = []
     # Compute the indices of sites in the alignment
     for seq in A:
@@ -13,11 +14,24 @@ def gapped_index_mapping(A: np.ndarray, dtype: np.dtype = np.int32):
     return Q
 
 
-def encode_positions(
-    A: np.ndarray,
-    encoding: PositionalEncodingEnum,
-    int_dtype: np.dtype = np.int32,
-):
+def _code_layout(n_seqs: int, L_max: int):
+    """
+    Offset between the codes of consecutive sequences, and the integer type that holds all codes.
+
+    The number of non-consecutive gap regions in a sequence is bounded by L_max + 1
+    --> The smallest L_max + 1 positions are reserved for the position in the sequence
+    --> All larger positions are used for the sequence index k
+    """
+    offset = 10 ** int(np.ceil(np.log10(L_max + 2)))
+    # Codes reach offset * n_seqs + L_max in absolute value. int32 keeps the code
+    # arrays small, but casting a larger code to int32 clips it and sequences
+    # beyond the limit would share codes.
+    max_code = offset * n_seqs + L_max
+    dtype = np.int32 if max_code <= np.iinfo(np.int32).max else np.int64
+    return offset, dtype
+
+
+def encode_positions(A: np.ndarray, encoding: PositionalEncodingEnum):
     """
     Encodes MSA as whole numbers (sites positive, gaps negative) for efficient homology set comparison.
 
@@ -25,14 +39,17 @@ def encode_positions(
     ----------
     A : np.ndarray
         Alignment in array form.
-    L_max : int
-        The maximum length of the ungapped sequences. Needed for scaling the sequence offset values.
     encoding : PositionalEncodingEnum
         - "uniform"  --> encode all gaps with "-1"
         - "sequence" --> encode all gaps in the same sequence identically
         - "position" --> encode each gap region in a sequence with the index of site to the left
         - "raw"      --> encode each char with its unicode number
-        - "position_abs" --> encode each gap region in a sequence with its "gap-only" index (independent of the site indices)
+        - "gap_regions" --> encode each gap with the length of the gap region it belongs to
+
+    Returns
+    -------
+    np.ndarray
+        Codes with the shape of `A`, as np.int32, or np.int64 if the codes do not fit into np.int32.
 
     Example
     -------
@@ -57,15 +74,12 @@ def encode_positions(
        [ 1,    0,   1,   0,   0,   0]]
 
     """
-    site_codes = np.zeros(A.shape, dtype=int_dtype)
     gap_mask = A == GAP_CHAR
 
-    L_max = (~gap_mask).sum(axis=1).max()
-    # The number of non-consecutive gap regions in a sequence is bounded by L_max + 1
-    # --> The smallest L_max + 1 positions are reserved for the position in the sequence
-    # --> All larger positions are used for the sequence index k
-    offset_magnitude = 10 ** (np.ceil(np.log10(L_max + 2)))
-    seq_offsets = (offset_magnitude * np.arange(1, len(A) + 1)).astype(int_dtype)
+    L_max = int((~gap_mask).sum(axis=1).max())
+    offset_magnitude, int_dtype = _code_layout(len(A), L_max)
+    site_codes = np.zeros(A.shape, dtype=int_dtype)
+    seq_offsets = offset_magnitude * np.arange(1, len(A) + 1, dtype=int_dtype)
     seq_offsets = seq_offsets[:, np.newaxis]
     site_encoding = (~gap_mask).cumsum(axis=1, dtype=int_dtype) + seq_offsets
 
