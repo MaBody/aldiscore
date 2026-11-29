@@ -70,6 +70,11 @@ class Ensemble:
 
         Hidden files (such as `.DS_Store`) and subdirectories are skipped.
         Each alignment is named after its file, see `names`.
+
+        Raises
+        ------
+        ValueError
+            If the directory holds no files, or a file cannot be read in `in_format`.
         """
         from Bio.AlignIO import read
 
@@ -82,7 +87,13 @@ class Ensemble:
             raise ValueError(f"No alignment files found in {ensemble_dir}")
         alignments = []
         for msa_file in msa_files:
-            msa = read(msa_file, in_format)
+            try:
+                msa = read(msa_file, in_format)
+            except ValueError as e:
+                # Biopython's parse errors do not name the file.
+                raise ValueError(
+                    f"Could not read '{msa_file}' as '{in_format}' alignment"
+                ) from e
             alignment = Alignment(msa=msa, data_type=in_type, name=msa_file.name)
             alignments.append(alignment)
         return Ensemble(alignments)

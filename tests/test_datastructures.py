@@ -75,3 +75,14 @@ def test_load_skips_hidden_files_and_directories(write_ensemble):
 def test_load_rejects_an_empty_directory(tmp_path):
     with pytest.raises(ValueError, match="No alignment files found"):
         Ensemble.load(tmp_path)
+
+
+def test_load_names_the_file_it_cannot_read(write_ensemble):
+    ens_dir = write_ensemble({"a.fasta": [("s1", "AC")], "b.fasta": [("s1", "AC")]})
+    (ens_dir / "notes.ipynb").write_text('{\n "cells": []\n}\n')
+    with pytest.raises(
+        ValueError, match=r"Could not read '.*notes\.ipynb' as 'fasta'"
+    ) as e:
+        Ensemble.load(ens_dir)
+    # Biopython's reason stays available as the cause.
+    assert "comments at the beginning" in str(e.value.__cause__)

@@ -346,3 +346,15 @@ def test_cli_removes_its_log_handler_on_exit(cli, demo_dir):
     cli("heuristic", demo_dir, "-v")
     assert logger.handlers == handlers
     assert logger.level == level
+
+
+def test_heuristic_names_the_file_it_cannot_read(cli, demo_dir, write_ensemble):
+    ens_dir = write_ensemble(
+        {path.name: _fasta_records(path) for path in demo_dir.iterdir()}
+    )
+    (ens_dir / "demo.ipynb").write_text('{\n "cells": []\n}\n')
+    result = cli("heuristic", ens_dir)
+    assert result.code == 1
+    assert "Could not read" in result.err
+    assert "demo.ipynb" in result.err
+    assert result.out == ""
