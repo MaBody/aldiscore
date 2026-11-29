@@ -55,9 +55,9 @@ def test_alignments_are_named_after_their_files(write_ensemble):
     assert [a.name for a in ensemble.alignments] == ["a.fasta", "b.fasta"]
 
 
-def test_names_fall_back_to_the_index(demo_ensemble):
+def test_names_are_none_for_unnamed_alignments(demo_ensemble):
     unnamed = Ensemble([Alignment(a.msa) for a in demo_ensemble.alignments[:2]])
-    assert unnamed.names == ["0", "1"]
+    assert unnamed.names == [None, None]
 
 
 def test_load_accepts_a_string_path(write_ensemble):

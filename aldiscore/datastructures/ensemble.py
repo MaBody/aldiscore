@@ -48,17 +48,15 @@ class Ensemble:
         self.data_type = self.dataset.data_type
 
     @property
-    def names(self) -> List[str]:
+    def names(self) -> List[Optional[str]]:
         """
-        Labels of the alignments, in the order of `alignments`.
+        Names of the alignments, in the order of `alignments`.
 
-        Uses each alignment's name (the file name after `load`) and falls back
-        to the alignment's index for alignments created without a name.
+        After `load`, these are the file names. Alignments created without a
+        name give None. Internal logic identifies alignments by their position
+        in `alignments`, the names are only used to label output.
         """
-        return [
-            str(i) if alignment.name is None else alignment.name
-            for i, alignment in enumerate(self.alignments)
-        ]
+        return [alignment.name for alignment in self.alignments]
 
     @classmethod
     def load(

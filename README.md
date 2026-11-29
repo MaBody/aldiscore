@@ -94,7 +94,7 @@ With `--out-format scalar`, the default, aldiscore prints a single number. The o
 | `sequence` | set-based | sequence | `sequence`, `score` |
 | `residue` | set-based | residue | `sequence`, `position` (starting at 1), `score` |
 
-Each alignment is labelled with its file name, and the alignments appear in file name order. aldiscore sorts the sequences of every alignment by ID and labels each row with the sequence ID. If the IDs in a file are not unique, it sorts the sequences by content and labels them with their position (0, 1, ...) instead. Hidden files such as `.DS_Store` in the ensemble directory are skipped.
+Each alignment is labelled with its file name, and the alignments appear in file name order. aldiscore sorts the sequences of every alignment by ID and labels each row with the sequence ID. If the IDs in a file are not unique, aldiscore sorts the sequences by content. Rows with the same ID could then not be told apart, so `sequence` and `residue` exit with an error. The other formats do not label sequences and still work. Hidden files such as `.DS_Store` in the ensemble directory are skipped.
 
 For example, this command writes the d_pos distance matrix of the demo ensemble to a CSV file:
 

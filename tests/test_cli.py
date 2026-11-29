@@ -262,3 +262,38 @@ def test_predict_clips_negative_scores_to_zero(cli, demo_fasta, monkeypatch):
     result = cli("predict", demo_fasta, "--in-type", "AA")
     assert result.code == 0, result.err
     assert result.out == "0"
+
+
+@pytest.fixture
+def duplicate_id_dir(write_ensemble):
+    records = [("x", "AC-GT"), ("x", "ACG-T"), ("y", "ACGT-")]
+    return write_ensemble({"a.fasta": records, "b.fasta": records[::-1]})
+
+
+@pytest.mark.parametrize("out_format", ["sequence", "residue"])
+def test_heuristic_rejects_duplicate_ids_for_per_sequence_output(
+    cli, duplicate_id_dir, out_format
+):
+    result = cli(
+        "heuristic",
+        duplicate_id_dir,
+        "--method",
+        "conf_set",
+        "--out-format",
+        out_format,
+    )
+    assert result.code == 1
+    assert "Sequence IDs are not unique" in result.err
+    assert result.out == ""
+
+
+@pytest.mark.parametrize(
+    "method, out_format", [("conf_set", "scalar"), ("d_pos", "matrix")]
+)
+def test_duplicate_ids_do_not_affect_other_formats(
+    cli, duplicate_id_dir, method, out_format
+):
+    result = cli(
+        "heuristic", duplicate_id_dir, "--method", method, "--out-format", out_format
+    )
+    assert result.code == 0, result.err

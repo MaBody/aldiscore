@@ -3,8 +3,15 @@ import io
 
 import pytest
 
+from aldiscore.datastructures.alignment import Alignment
 from aldiscore.datastructures.ensemble import Ensemble
-from aldiscore.output import heuristic_table, sequence_labels, write_csv, write_pretty
+from aldiscore.output import (
+    alignment_labels,
+    heuristic_table,
+    sequence_labels,
+    write_csv,
+    write_pretty,
+)
 from aldiscore.scoring import pairwise, set_based
 
 
@@ -48,9 +55,31 @@ def test_unknown_format_has_no_table(tiny_ensemble):
         heuristic_table(0.5, "scalar", tiny_ensemble)
 
 
-def test_duplicate_ids_are_labelled_with_positions(write_ensemble):
-    ens_dir = write_ensemble({"a.fasta": [("x", "GG"), ("x", "AA")]})
-    assert sequence_labels(Ensemble.load(ens_dir)) == ["0", "1"]
+def _ensemble_with_names(base: Ensemble, names) -> Ensemble:
+    msa = base.alignments[0].msa
+    return Ensemble([Alignment(msa, name=name) for name in names])
+
+
+def test_alignment_labels_are_positions_if_no_alignment_is_named(tiny_ensemble):
+    ensemble = _ensemble_with_names(tiny_ensemble, [None, None, None])
+    assert alignment_labels(ensemble) == ["0", "1", "2"]
+
+
+def test_unnamed_alignments_get_bracketed_positions_next_to_named_ones(tiny_ensemble):
+    ensemble = _ensemble_with_names(tiny_ensemble, ["a.fasta", None, "c.fasta"])
+    assert alignment_labels(ensemble) == ["a.fasta", "<1>", "c.fasta"]
+
+
+def test_duplicate_alignment_names_are_rejected(tiny_ensemble):
+    ensemble = _ensemble_with_names(tiny_ensemble, ["a.fasta", "a.fasta"])
+    with pytest.raises(ValueError, match=r"Alignment names are not unique.*a\.fasta"):
+        alignment_labels(ensemble)
+
+
+def test_duplicate_sequence_ids_are_rejected(write_ensemble):
+    ens_dir = write_ensemble({"a.fasta": [("x", "GG"), ("x", "AA"), ("y", "CC")]})
+    with pytest.raises(ValueError, match=r"Sequence IDs are not unique.*\['x'\]"):
+        sequence_labels(Ensemble.load(ens_dir))
 
 
 def test_csv_keeps_full_precision():

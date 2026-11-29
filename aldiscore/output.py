@@ -3,7 +3,8 @@ Format non-scalar heuristic scores as labelled tables for the command line.
 
 Rows carry the alignment file names and sequence IDs. The ensemble loads files
 in name order and sorts the sequences of every alignment, so without labels the
-order of the scores would have to be reconstructed by the reader.
+order of the scores would have to be reconstructed by the reader. Labels must
+identify their row, so duplicate names or IDs raise an error.
 
 `write_table` prints CSV when stdout is redirected or piped, and a rounded
 table when stdout is a terminal. Both show the same rows.
@@ -21,17 +22,45 @@ TableData = Tuple[List[str], List[list]]
 PRETTY_DIGITS = 4
 
 
+def alignment_labels(ensemble: Ensemble) -> List[str]:
+    """
+    Labels of the alignments, in the order of `ensemble.alignments`.
+
+    - All alignments named (always the case after `Ensemble.load`): the names.
+    - None named: their positions "0", "1", ...
+    - Some named: the names, and "<i>" for an unnamed alignment at position i.
+      The brackets mark the label as a position, not a name.
+
+    Raises:
+        ValueError: If two alignments have the same name.
+    """
+    names = ensemble.names
+    if all(name is None for name in names):
+        return [str(i) for i in range(len(names))]
+    labels = [f"<{i}>" if name is None else name for i, name in enumerate(names)]
+    _check_unique(labels, "Alignment names")
+    return labels
+
+
 def sequence_labels(ensemble: Ensemble) -> List[str]:
     """
-    Labels of the sequences in the order of the per-sequence scores.
+    Labels of the sequences in the order of the per-sequence scores: their IDs.
 
-    These are the sequence IDs. If the IDs are not unique, the sequences are
-    sorted by content instead and labelled with their position (0, 1, ...).
+    Raises:
+        ValueError: If the IDs are not unique. The sequences are then sorted by
+            content, and rows with the same ID could not be told apart.
     """
     ids = [record.id for record in ensemble.dataset.records]
-    if len(set(ids)) == len(ids):
-        return ids
-    return [str(i) for i in range(len(ids))]
+    _check_unique(ids, "Sequence IDs")
+    return ids
+
+
+def _check_unique(labels: List[str], what: str) -> None:
+    duplicates = sorted({label for label in labels if labels.count(label) > 1})
+    if duplicates:
+        raise ValueError(
+            f"{what} are not unique, so the output rows cannot be labelled: {duplicates}"
+        )
 
 
 def heuristic_table(scores, out_format: str, ensemble: Ensemble) -> TableData:
@@ -43,14 +72,14 @@ def heuristic_table(scores, out_format: str, ensemble: Ensemble) -> TableData:
     - "sequence": one row per sequence (`sequence`, `score`).
     - "residue": one row per residue (`sequence`, `position`, `score`), positions start at 1.
     """
-    names = ensemble.names
     if out_format == "flat":
         header = ["alignment_x", "alignment_y", "distance"]
-        pairs = itertools.combinations(names, 2)
+        pairs = itertools.combinations(alignment_labels(ensemble), 2)
         rows = [[x, y, dist] for (x, y), dist in zip(pairs, scores)]
     elif out_format == "matrix":
-        header = ["alignment", *names]
-        rows = [[name, *row] for name, row in zip(names, scores)]
+        labels = alignment_labels(ensemble)
+        header = ["alignment", *labels]
+        rows = [[label, *row] for label, row in zip(labels, scores)]
     elif out_format == "sequence":
         header = ["sequence", "score"]
         rows = [[seq, score] for seq, score in zip(sequence_labels(ensemble), scores)]
