@@ -154,13 +154,18 @@ def get_formatter_cls(cls):
     return formatter_class
 
 
-def main():
+def main(argv=None):
     """
     Main entry point for the aldiscore CLI.
+
+    Args:
+        argv (list[str], optional): Arguments to parse instead of sys.argv[1:].
+            Lets tests call the CLI in-process, so coverage can measure it.
 
     Exit codes:
         0: Success
         1: Error (with traceback written to stderr)
+        2: Invalid arguments (raised by argparse)
     """
     parser = argparse.ArgumentParser(
         description="A command-line tool for alignment difficulty prediction and scoring.",
@@ -255,7 +260,7 @@ def main():
         default=0,
         help="Seed used for sampling in randomized features. Defaults to 0.",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     out = None
     try:
