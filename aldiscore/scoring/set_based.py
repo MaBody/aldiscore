@@ -10,7 +10,6 @@ These scores operate by aggregating information across all alignments in the ens
 using different strategies to summarize the consistency of residue placement.
 """
 
-import warnings
 import numpy as np
 from typing import List, Literal, Union
 from tqdm import tqdm
@@ -20,18 +19,6 @@ from aldiscore.datastructures.ensemble import Ensemble
 from aldiscore.datastructures.alignment import Alignment
 from aldiscore.scoring import encoding
 from aldiscore.scoring import utils
-
-
-def _resolve_out_format(out_format: str, format: str = None) -> str:
-    """Support the old `format` keyword, renamed to `out_format` to match the pairwise metrics."""
-    if format is None:
-        return out_format
-    warnings.warn(
-        "The 'format' argument is deprecated, use 'out_format' instead.",
-        DeprecationWarning,
-        stacklevel=3,  # point at the caller of __init__
-    )
-    return format
 
 
 class _ConfusionScore(ABC):
@@ -47,19 +34,15 @@ class _ConfusionScore(ABC):
         Aggregation strategy for the output (default: "scalar").
     verbose : bool, optional
         Whether to show progress bars (default: False).
-    format : str, optional
-        Deprecated alias of `out_format`.
     """
 
     def __init__(
         self,
         out_format: Literal["scalar", "sequence", "residue"] = "scalar",
         verbose: bool = False,
-        *,
-        format: str = None,
     ):
         super().__init__()
-        self._format = _resolve_out_format(out_format, format)
+        self._format = out_format
         self._verbose = verbose
 
     def compute(
@@ -298,8 +281,6 @@ class ConfusionDisplace(_ConfusionScore):
         Weights for each threshold (default: uniform).
     verbose : bool, optional
         Whether to show progress bars (default: False).
-    format : str, optional
-        Deprecated alias of `out_format`.
     """
 
     def __init__(
@@ -308,10 +289,8 @@ class ConfusionDisplace(_ConfusionScore):
         thresholds: List[int] = [0, 1, 2, 4, 8, 16, 32],
         weights: List[float] = [1, 1, 1, 1, 1, 1, 1],
         verbose: bool = False,
-        *,
-        format: str = None,
     ):
-        super().__init__(_resolve_out_format(out_format, format), verbose)
+        super().__init__(out_format, verbose)
         self._thresholds = np.array(thresholds, dtype=np.int32)
         self._norm_weights = np.array(weights) / np.sum(weights)
 

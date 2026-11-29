@@ -94,12 +94,3 @@ def test_sequence_order_in_files_does_not_matter(score, demo_dir, write_ensemble
 
     original = score().compute(Ensemble.load(demo_dir))
     assert score().compute(Ensemble.load(write_ensemble(shuffled))) == original
-
-
-@pytest.mark.parametrize("score", SCORES, ids=lambda s: s.__name__)
-def test_format_keyword_is_a_deprecated_alias(score, demo_ensemble):
-    with pytest.warns(DeprecationWarning, match="use 'out_format'"):
-        old = score(format="sequence")
-    assert old.compute(demo_ensemble) == score(out_format="sequence").compute(
-        demo_ensemble
-    )
